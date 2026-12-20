@@ -16,7 +16,7 @@ func TestAuditWriterOutputFlushesBufferedWriter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var dst bytes.Buffer
 			out := Async(WriterOutput(bufio.NewWriter(&dst)), 1)
-			defer out.Close()
+			defer func() { _ = out.Close() }()
 			if err := out.Write([]byte("line\n")); err != nil {
 				t.Fatal(err)
 			}
@@ -38,7 +38,7 @@ func TestAuditWriterOutputFlushesBufferedWriter(t *testing.T) {
 
 func BenchmarkAuditWriterOutput(b *testing.B) {
 	out := WriterOutput(io.Discard)
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	line := []byte("time=2026-01-01T00:00:00Z level=INFO msg=test\n")
 	b.ReportAllocs()
 	for b.Loop() {
