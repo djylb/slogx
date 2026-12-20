@@ -27,8 +27,9 @@ type Reopener interface {
 	Reopen() error
 }
 
-// WriterOutput writes lines to w under a lock; Close closes w only if it is
-// an io.Closer other than os.Stdout or os.Stderr.
+// WriterOutput writes lines to w under a lock and forwards Flush when w
+// supports it. Close closes w only if it is an io.Closer other than
+// os.Stdout or os.Stderr. The caller must finish using the output before Close.
 func WriterOutput(w io.Writer) Output { return &writerOutput{w: w} }
 
 type writerOutput struct {
@@ -44,6 +45,16 @@ func (o *writerOutput) Write(p []byte) error {
 		return io.ErrShortWrite
 	}
 	return err
+}
+
+// Flush forwards the underlying writer's buffer barrier under the write lock.
+func (o *writerOutput) Flush() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if f, ok := o.w.(Flusher); ok {
+		return f.Flush()
+	}
+	return nil
 }
 
 func (o *writerOutput) Close() error {
