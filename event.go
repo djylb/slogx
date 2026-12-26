@@ -134,6 +134,15 @@ var (
 // an attribute. A slogx handler routes security and bus events even below
 // the main log's threshold. Other handlers decide through Enabled.
 //
+// The attributes of args come right after module=, ahead of those of With and
+// the Config. So a tool that bans addresses can match them safely if the
+// address is the first argument:
+//
+//	^time=\S* level=WARN event=login_failed module=\S+ src_ip=<HOST>(\s|$)
+//
+// Do not match ".*src_ip=": a later value that the client chose, such as a user
+// name, could contain it. With Def.Limit, count lines per minute, not attempts.
+//
 //nolint:contextcheck // A nil context means context.Background, as it does in slog.
 func Emit(ctx context.Context, l *slog.Logger, d *Def, args ...any) {
 	if ctx == nil {

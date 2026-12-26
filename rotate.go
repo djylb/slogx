@@ -69,6 +69,10 @@ const archiveRoot = ".slogx-archives"
 // moved into .slogx-archives/<full filename> under its UTC timestamp.
 // A new active file is then opened. A background worker compresses and
 // prunes archives while the writer continues to append and rotate.
+//
+// Archives are named YYYYMMDDTHHMMSS.mmm[-N][.gz]. Files with other names
+// are left alone. To give a live file another rotation policy,
+// first configure without its path, then with the new policy.
 type Rotating struct {
 	file   atomic.Pointer[rotatingFile] // read by matchers to identify shared destinations
 	path   string                       // absolute configured path, including symlinks, for Reopen

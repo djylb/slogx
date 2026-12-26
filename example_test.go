@@ -35,6 +35,43 @@ func Example() {
 	// level=DEBUG module=db rows=3 msg=query
 }
 
+// Write everything to one file and failed logins also to a second one, for a
+// tool that bans addresses.
+func ExampleLogs_Configure() {
+	dir, err := os.MkdirTemp("", "slogx-example")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	security := filepath.Join(dir, "security.log")
+
+	loginFailed := slogx.Def{Name: "login_failed", Level: slog.LevelWarn, Msg: "login failed", Security: true}
+
+	logs := slogx.New()
+	if err = logs.Configure(slogx.Config{
+		Level:        "info,db=debug", // info, but debug for the module db
+		File:         slogx.Rotation{Path: filepath.Join(dir, "app.log"), MaxSize: 64 << 20, MaxFiles: 5},
+		SecurityFile: slogx.Rotation{Path: security},
+	}); err != nil {
+		panic(err)
+	}
+	web := logs.Module("web") // a *slog.Logger
+	web.Info("listening", "addr", ":8080")
+	slogx.Emit(context.Background(), web, &loginFailed, "src_ip", "192.0.2.7", "user", "admin")
+	if err = logs.Close(); err != nil {
+		panic(err)
+	}
+
+	data, err := os.ReadFile(security)
+	if err != nil {
+		panic(err)
+	}
+	_, line, _ := bytes.Cut(data, []byte(" ")) // without the time
+	fmt.Print(string(line))
+	// Output:
+	// level=WARN event=login_failed module=web src_ip=192.0.2.7 user=admin msg="login failed"
+}
+
 func ExampleEmit() {
 	loginFailed := slogx.Def{Name: "login_failed", Level: slog.LevelWarn, Msg: "login failed", Security: true}
 

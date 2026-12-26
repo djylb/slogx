@@ -8,6 +8,13 @@
 // library's log.
 //
 // Callers only ever hold a *slog.Logger, from Logs.Module.
+//
+// No value can forge a line or a field: control characters are escaped, and an
+// attribute named like a fixed field (time, level, event, module, msg, source,
+// stack, suppressed) is written with a leading underscore, such as _msg.
+//
+// Encoders, matches and callbacks of a route run on the goroutine that logs.
+// Do not call Configure, Flush, Reopen or Close of the same Logs from them.
 package slogx
 
 import (
