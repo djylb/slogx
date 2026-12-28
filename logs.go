@@ -52,6 +52,9 @@ type Config struct {
 	Console Console
 	// Format of the console and the files; zero is Auto.
 	Format Format
+	// Location is the time zone of the times in Text and JSON lines, which
+	// carry its offset; nil is UTC. Pretty always uses time.Local.
+	Location *time.Location
 	// Level is a default level and per-module ones, "info,db=debug".
 	Level string
 	// MaxOverrides bounds how many modules Levels.Override may override at
@@ -127,6 +130,7 @@ type pipeline struct {
 	ctxAppend func(context.Context, []slog.Attr) []slog.Attr
 	attrs     []slog.Attr // Config.Attrs
 	sample    *Sampling
+	location  *time.Location // Config.Location
 	secrets   atomic.Bool
 	below     bool // a route sees lines below the level table
 	addSource bool
@@ -220,13 +224,13 @@ func (l *Logs) Configure(c Config) error {
 		c.Sample = new(*c.Sample)
 	}
 	p := newPipeline()
-	p.addSource, p.stackFrom, p.ctxAppend, p.sample, p.attrs = c.AddSource, c.StackFrom, c.ContextAppend, c.Sample, slices.Clone(c.Attrs)
+	p.addSource, p.stackFrom, p.ctxAppend, p.sample, p.attrs, p.location = c.AddSource, c.StackFrom, c.ContextAppend, c.Sample, slices.Clone(c.Attrs), c.Location
 	var fallback []string
 	size := c.Async
 	if size <= 0 {
 		size = defaultQueueSize
 	}
-	enc := c.Format.Encoder()
+	enc := c.Format.encoder(c.Location)
 	var file *Rotating
 	stderrLevels, stderrSecurity := c.Console == ConsoleStderr, false
 	for _, spec := range []struct {
@@ -389,7 +393,7 @@ func (l *Logs) report(d *Def, attrs ...slog.Attr) {
 	defer p.inflight.leave(c)
 	r.secrets = p.secrets.Load()
 	r.addCommon(p.attrs)
-	if _, err := os.Stderr.Write(TextEncoder{}.Encode(nil, &r)); err != nil {
+	if _, err := os.Stderr.Write(TextEncoder{Location: p.location}.Encode(nil, &r)); err != nil {
 		l.writeErrors.Add(1)
 	}
 	if p.memory != nil {

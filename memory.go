@@ -158,7 +158,7 @@ func appendPlain(b []byte, v slog.Value) []byte {
 	case slog.KindAny:
 		return append(b, valueString(v)...)
 	default:
-		return appendTextValue(b, v)
+		return appendTextValue(b, v, nil)
 	}
 }
 

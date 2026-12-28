@@ -38,14 +38,16 @@ const (
 // Encoder returns the built-in encoder of f where no terminal is known, as
 // for a file: Auto is TextEncoder and Pretty is PrettyEncoder without
 // colour.
-func (f Format) Encoder() Encoder {
+func (f Format) Encoder() Encoder { return f.encoder(nil) }
+
+func (f Format) encoder(loc *time.Location) Encoder {
 	switch f {
 	case JSON:
-		return JSONEncoder{}
+		return JSONEncoder{Location: loc}
 	case Pretty:
 		return PrettyEncoder{}
 	default:
-		return TextEncoder{}
+		return TextEncoder{Location: loc}
 	}
 }
 
@@ -75,13 +77,24 @@ func LevelName(l slog.Level) string {
 	return name
 }
 
+// inZone returns t in loc; nil is UTC.
+func inZone(t time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		return t.UTC()
+	}
+	return t.In(loc)
+}
+
 // TextEncoder writes logfmt.
-type TextEncoder struct{}
+type TextEncoder struct {
+	// Location is the time zone of the times; nil is UTC.
+	Location *time.Location
+}
 
 // Encode implements Encoder.
-func (TextEncoder) Encode(b []byte, r *Record) []byte {
+func (e TextEncoder) Encode(b []byte, r *Record) []byte {
 	b = append(b, "time="...)
-	b = r.Time.UTC().AppendFormat(b, timeLayout)
+	b = inZone(r.Time, e.Location).AppendFormat(b, timeLayout)
 	b = append(b, " level="...)
 	b = append(b, LevelName(r.Level)...)
 	if r.Event != "" {
@@ -96,7 +109,7 @@ func (TextEncoder) Encode(b []byte, r *Record) []byte {
 		b = append(b, ' ')
 		b = appendKey(b, a.Key)
 		b = append(b, '=')
-		b = appendTextValue(b, a.Value)
+		b = appendTextValue(b, a.Value, e.Location)
 	}
 	if r.Msg != "" {
 		b = append(b, " msg="...)
@@ -115,12 +128,15 @@ func (TextEncoder) Encode(b []byte, r *Record) []byte {
 
 // JSONEncoder writes one JSON object per line, with the keys of
 // TextEncoder; numbers and booleans keep their type.
-type JSONEncoder struct{}
+type JSONEncoder struct {
+	// Location is the time zone of the times; nil is UTC.
+	Location *time.Location
+}
 
 // Encode implements Encoder.
-func (JSONEncoder) Encode(b []byte, r *Record) []byte {
+func (e JSONEncoder) Encode(b []byte, r *Record) []byte {
 	b = append(b, `{"time":"`...)
-	b = r.Time.UTC().AppendFormat(b, timeLayout)
+	b = inZone(r.Time, e.Location).AppendFormat(b, timeLayout)
 	b = append(b, `","level":"`...)
 	b = append(b, LevelName(r.Level)...)
 	b = append(b, '"')
@@ -138,7 +154,7 @@ func (JSONEncoder) Encode(b []byte, r *Record) []byte {
 		b = append(b, ',')
 		b = appendJSONString(b, a.Key)
 		b = append(b, ':')
-		b = appendJSONValue(b, a.Value)
+		b = appendJSONValue(b, a.Value, e.Location)
 	}
 	str("msg", r.Msg)
 	str("source", r.Source)
@@ -183,7 +199,7 @@ func (e PrettyEncoder) Encode(b []byte, r *Record) []byte {
 	for a := range r.Attributes {
 		b = append(b, ' ')
 		b = e.dim(b, a.Key+"=")
-		b = appendTextValue(b, a.Value)
+		b = appendTextValue(b, a.Value, time.Local) //nolint:gosmopolitan // As the line's own time.
 	}
 	if r.Source != "" {
 		b = append(b, ' ')
@@ -246,7 +262,7 @@ func appendKey(b []byte, k string) []byte {
 	return b
 }
 
-func appendTextValue(b []byte, v slog.Value) []byte {
+func appendTextValue(b []byte, v slog.Value, loc *time.Location) []byte {
 	switch v.Kind() {
 	case slog.KindString:
 		return appendText(b, v.String())
@@ -261,7 +277,7 @@ func appendTextValue(b []byte, v slog.Value) []byte {
 	case slog.KindDuration:
 		return append(b, v.Duration().String()...)
 	case slog.KindTime:
-		return v.Time().UTC().AppendFormat(b, timeLayout)
+		return inZone(v.Time(), loc).AppendFormat(b, timeLayout)
 	default:
 		return appendText(b, valueString(v))
 	}
@@ -399,12 +415,12 @@ func appendJSONString(b []byte, s string) []byte {
 	return append(b, '"')
 }
 
-func appendJSONValue(b []byte, v slog.Value) []byte {
+func appendJSONValue(b []byte, v slog.Value, loc *time.Location) []byte {
 	switch v.Kind() {
 	case slog.KindString:
 		return appendJSONString(b, v.String())
 	case slog.KindInt64, slog.KindUint64, slog.KindBool:
-		return appendTextValue(b, v)
+		return appendTextValue(b, v, loc)
 	case slog.KindDuration:
 		return appendJSONString(b, v.Duration().String())
 	case slog.KindFloat64:
@@ -412,10 +428,10 @@ func appendJSONValue(b []byte, v slog.Value) []byte {
 		if math.IsNaN(f) || math.IsInf(f, 0) {
 			return appendJSONString(b, strconv.FormatFloat(f, 'g', -1, 64))
 		}
-		return appendTextValue(b, v)
+		return appendTextValue(b, v, loc)
 	case slog.KindTime:
 		b = append(b, '"')
-		b = v.Time().UTC().AppendFormat(b, time.RFC3339Nano)
+		b = inZone(v.Time(), loc).AppendFormat(b, time.RFC3339Nano)
 		return append(b, '"')
 	default:
 		if m, ok := v.Any().(json.Marshaler); ok {

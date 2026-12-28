@@ -77,6 +77,7 @@ terminal. Set `Console: slogx.ConsoleOff` to stop that.
 | An event also in your own function | `Def.Bus` and a `Route` with `MatchBus` |
 | One line a minute for each address | `Def.Limit: "src_ip"` |
 | A request ID in every line | `Config.ContextAppend` |
+| Times in a zone other than UTC | `Config.Location` |
 | Lines of `net/http` and the `log` package | `HTTPErrorLog`, `CaptureStdLog` |
 | To check lines in a test | [`slogxtest`](https://pkg.go.dev/github.com/djylb/slogx/slogxtest) |
 
