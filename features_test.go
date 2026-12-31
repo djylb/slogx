@@ -337,3 +337,11 @@ func TestConfigRejectsUnknownEnums(t *testing.T) {
 		t.Fatal("unknown Console or Format accepted")
 	}
 }
+
+func TestFormatEncoder(t *testing.T) {
+	for f, want := range map[Format]Encoder{Auto: TextEncoder{}, Text: TextEncoder{}, JSON: JSONEncoder{}, Pretty: PrettyEncoder{}} {
+		if got := f.Encoder(); got != want {
+			t.Errorf("format %d: %T, want %T", f, got, want)
+		}
+	}
+}
